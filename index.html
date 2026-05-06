@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bhutan Hospital Density Map</title>
+
+  <!-- 🌍 Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    #map {
+      height: 100vh;
+      width: 100%;
+    }
+
+    .title {
+      position: absolute;
+      top: 10px;
+      left: 50px;
+      z-index: 1000;
+      background: white;
+      padding: 8px 12px;
+      font-weight: bold;
+      border-radius: 5px;
+      box-shadow: 0 0 5px rgba(0,0,0,0.3);
+    }
+
+    .btn {
+      position: absolute;
+      top: 60px;
+      left: 50px;
+      z-index: 1000;
+      padding: 6px 10px;
+      background: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      box-shadow: 0 0 5px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="title">Bhutan Hospital Density Map</div>
+<button class="btn" onclick="zoomToBhutan()">Zoom to Bhutan</button>
+
+<div id="map"></div>
+
+<!-- 🌍 Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<!-- 📍 Point-in-polygon library -->
+<script src="https://unpkg.com/leaflet-pip/leaflet-pip.min.js"></script>
+
+<!-- 📜 Your JS script -->
+<script>
+
+// 🗺️ Create map
+const map = L.map("map").setView([27.5, 90.4], 8);
+
+// 🌍 Basemap
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+
+// 📦 Layer groups
+const dzongkhagLayer = L.layerGroup().addTo(map);
+const healthLayer = L.layerGroup().addTo(map);
+
+// 🔍 Zoom function
+function zoomToBhutan() {
+  map.setView([27.5, 90.4], 8);
+}
+
+// 📊 Store counts
+let dzongkhagCounts = {};
+
+// 📍 Load health centers FIRST
+fetch("Data/bhutan_health_center.geojson")
+  .then(res => res.json())
+  .then(healthData => {
+
+    // Plot health points
+    L.geoJSON(healthData, {
+      pointToLayer: function(feature, latlng) {
+        return L.circleMarker(latlng, {
+          radius: 5,
+          color: "red",
+          fillColor: "red",
+          fillOpacity: 0.8
+        });
+      }
+    }).addTo(healthLayer);
+
+    // Store points
+    const points = [];
+
+    healthData.features.forEach(f => {
+      const coords = f.geometry.coordinates;
+      points.push({
+        lat: coords[1],
+        lon: coords[0]
+      });
+    });
+
+    // 📍 Load dzongkhag boundaries
+    fetch("Data/bhutan_dzong_web.geojson")
+      .then(res => res.json())
+      .then(dzData => {
+
+        L.geoJSON(dzData, {
+          style: {
+            color: "black",
+            weight: 1,
+            fillColor: "orange",
+            fillOpacity: 0.3
+          },
+
+          onEachFeature: function(feature, layer) {
+
+            const dzName = feature.properties.Dzongkhag || feature.properties.NAME_1;
+
+            let count = 0;
+
+            // 🧠 Count hospitals inside polygon
+            points.forEach(p => {
+              if (leafletPip.pointInLayer([p.lon, p.lat], layer).length > 0) {
+                count++;
+              }
+            });
+
+            dzongkhagCounts[dzName] = count;
+
+            // 📊 Popup
+            layer.bindPopup(
+              `<b>${dzName}</b><br>
+               Number of Health Centers: ${count}`
+            );
+          }
+
+        }).addTo(dzongkhagLayer);
+
+      });
+
+  });
+
+// 🎛️ Layer control
+const overlayMaps = {
+  "Dzongkhag Boundary": dzongkhagLayer,
+  "Health Centers": healthLayer
+};
+
+L.control.layers(null, overlayMaps).addTo(map);
+
+</script>
+
+</body>
+</html>
